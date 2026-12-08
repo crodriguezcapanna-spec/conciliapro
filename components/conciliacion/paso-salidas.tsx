@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Copy, Download, FileSpreadsheet, Info, Sparkles } from "lucide-react"
+import { Copy, Download, FileSpreadsheet, Info, Mail, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -49,6 +49,40 @@ function Acciones({ texto, archivo }: { texto: string; archivo: string }) {
   )
 }
 
+// Abre Gmail con el mail precargado y sin destinatario. Gmail lo guarda solo
+// en Borradores; nunca se envía desde la app.
+// Gmail rechaza links de más de ~8.000 caracteres (error 400).
+const LARGO_MAXIMO_URL = 7500
+
+// Los espacios van como "+" para que el link sea más corto (las tablas tienen muchos).
+const codificar = (texto: string) => encodeURIComponent(texto).replace(/%20/g, "+")
+
+function urlGmail(asunto: string, cuerpo?: string) {
+  let url = `https://mail.google.com/mail/?view=cm&fs=1&su=${codificar(asunto)}`
+  if (cuerpo) url += `&body=${codificar(cuerpo)}`
+  return url
+}
+
+async function abrirEnGmail(mail: { asunto: string; cuerpo: string }) {
+  const completa = urlGmail(mail.asunto, mail.cuerpo)
+  if (completa.length <= LARGO_MAXIMO_URL) {
+    window.open(completa, "_blank", "noopener")
+    toast.success("Se abrió en Gmail: queda guardado en Borradores, sin enviar.")
+    return
+  }
+  // Mail demasiado largo para pasarlo en el link: se copia el cuerpo para pegarlo.
+  const copia = navigator.clipboard.writeText(mail.cuerpo)
+  const ventana = window.open(urlGmail(mail.asunto), "_blank")
+  if (ventana) ventana.opener = null
+  try {
+    await copia
+    toast.info("El mail es largo: copiamos el cuerpo, pegalo en Gmail (Cmd/Ctrl + V).")
+  } catch {
+    toast.error("No se pudo copiar el cuerpo. Copialo con el botón Copiar y pegalo en Gmail.")
+  }
+  if (!ventana) toast.error("El navegador bloqueó la ventana nueva. Permití ventanas emergentes para este sitio.")
+}
+
 function BorradorMail({
   id,
   titulo,
@@ -86,7 +120,11 @@ function BorradorMail({
           />
         </div>
       </CardContent>
-      <CardFooter>
+      <CardFooter className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => abrirEnGmail(mail)}>
+          <Mail data-icon="inline-start" aria-hidden="true" />
+          Abrir en Gmail
+        </Button>
         <Acciones texto={texto} archivo={archivo} />
       </CardFooter>
     </Card>
